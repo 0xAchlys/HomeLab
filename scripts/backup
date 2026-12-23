@@ -1,0 +1,28 @@
+#!/bin/bash
+# Cold backup of the full lab, excluding earlier backups.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+mkdir -p backups
+exec 9>backups/.lock
+flock -n 9
+file="cloudlab-$(date -u +%Y%m%dT%H%M%SZ).tar"
+mapfile -t running < <(docker compose ps --status running --services)
+restart() {
+  if (( ${#running[@]} )); then docker compose start "${running[@]}"; fi
+}
+trap restart EXIT
+docker compose stop -t 60
+archive() {
+  docker run --rm --network none --entrypoint /bin/bash -v "$PWD:/lab:ro" -v "$PWD/backups:/out" netdata/netdata:v2.13.1 \
+    -ec 'cd /lab; umask 077; f="/out/$1"; shift; tar --numeric-owner -f "$f" "$@"; chown 1000:1000 "$f"' bash "$file.partial" "$@"
+}
+archive -c --exclude=./.git --exclude=./backups --exclude=./images --exclude=./recovery .
+restart
+trap - EXIT
+archive -r ./images ./recovery
+cd backups
+tar tf "$file.partial" >/dev/null
+mv "$file.partial" "$file"
+sha256sum "$file" > "$file.sha256"
+echo "$PWD/$file"

@@ -1,0 +1,11 @@
+# Only explicitly reviewed configuration belongs in this repository.
+*
+!/.gitignore
+!/.env.example
+!/README.md
+!/compose.yaml
+!/scripts/
+!/scripts/check
+!/scripts/backup
+!/images/
+!/images/lock
