@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Private Navidrome gateway. Never print peer identities or login tokens in status."""
+import json
+import os
+from pathlib import Path
+import sqlite3
+import subprocess as sp
+import sys
+
+os.chdir(Path(__file__).resolve().parents[1])
+os.umask(0o077)
+dc = ["docker", "compose", "-f", "configs/tailscale/compose.yaml"]
+ts = dc + ["exec", "-T", "tailscale", "tailscale"]
+target = "http://127.0.0.1:4533"
+
+
+def read(*args):
+    return sp.check_output(args, text=True, timeout=15).strip()
+
+
+def main(action):
+    if action == "stop":
+        return sp.check_call(dc + ["stop"])
+    if action in ("start", "login"):
+        Path("data/tailscale").mkdir(exist_ok=True, parents=True)
+        sp.check_call(dc + ["up", "-d"])
+        if action == "start":
+            return
+        return sp.check_call(ts + ["up", "--hostname=cloudlab", "--accept-dns=false",
+                                   "--accept-routes=false", "--ssh=false", "--timeout=5m"])
+    if action == "disable":
+        return sp.check_call(ts + ["serve", "--https=8443", "off"])
+    info = json.loads(read(*ts, "status", "--json"))
+    state = info["BackendState"]
+    print("Tailscale:", state, flush=True)
+    if state != "Running":
+        raise SystemExit("Check device authorization with ./lab tailscale login")
+    if not info["Self"].get("Online"):
+        raise SystemExit("Gateway is offline or reconnecting. Retry status shortly.")
+    name = info["Self"]["DNSName"].rstrip(".")
+    print("Device:", name, flush=True)
+    if action == "serve":
+        address = read("docker", "compose", "--profile", "*", "port", "navidrome", "4533")
+        if address != "127.0.0.1:4533":
+            raise SystemExit("Start Navidrome on loopback before publishing.")
+        with sqlite3.connect("file:data/navidrome/navidrome.db?mode=ro", uri=True) as db:
+            if not db.execute("SELECT 1 FROM user WHERE is_admin=1 LIMIT 1").fetchone():
+                raise SystemExit("Create a local Navidrome admin first.")
+        sp.check_call(["curl", "--noproxy", "*", "-fsS", "--max-time", "5",
+                       "-o", "/dev/null", target + "/ping"])
+        sp.check_call(ts + ["serve", "--bg", "--https=8443", target], timeout=90)
+    config = json.loads(read(*ts, "serve", "status", "--json")) or {}
+    if any((config.get("AllowFunnel") or {}).values()):
+        raise SystemExit("Unexpected public Funnel configuration. Inspect the gateway.")
+    web = config.get("Web") or {}
+    endpoint = name + ":8443"
+    proxy = web.get(endpoint, {}).get("Handlers", {}).get("/", {}).get("Proxy")
+    if proxy != target or not (config.get("TCP") or {}).get("8443", {}).get("HTTPS"):
+        raise SystemExit("Private media route is not configured. Run ./lab tailscale serve")
+    print("Navidrome: https://" + endpoint + "/", flush=True)
+    sp.check_call(dc + ["exec", "-T", "tailscale", "wget", "-q", "-T", "5",
+                        "-O", "/dev/null", target + "/ping"])
+    print("Local media backend reachable")
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1])
+    except (OSError, sp.SubprocessError, sqlite3.Error) as err:
+        raise SystemExit(str(err))

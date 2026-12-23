@@ -20,3 +20,9 @@
 !/docs/operations.md
 !/tests/
 !/tests/test_lab.py
+!/configs/tailscale/
+!/configs/tailscale/compose.yaml
+!/configs/tailscale/grant.example.json
+!/scripts/tailscale-access
+!/docs/tailscale.md
+!/tests/test_access.py

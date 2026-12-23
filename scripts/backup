@@ -19,7 +19,7 @@ archive() {
   docker run --rm --network none --entrypoint /bin/bash -v "$PWD:/lab:ro" -v "$PWD/backups:/out" netdata/netdata:v2.13.1 \
     -ec 'cd /lab; umask 077; f="/out/$1"; shift; tar --numeric-owner -f "$f" "$@"; chown 1000:1000 "$f"' bash "$file.partial" "$@"
 }
-archive -c --exclude=./.git --exclude=./backups --exclude=./restores --exclude=./images --exclude=./recovery .
+archive -c --exclude=./.git --exclude=./data/tailscale --exclude=./backups --exclude=./restores --exclude=./images --exclude=./recovery .
 restart
 trap - EXIT
 archive -r ./images ./recovery

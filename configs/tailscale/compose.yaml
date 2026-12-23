@@ -1,0 +1,25 @@
+name: cloudlab-access
+services:
+  tailscale:
+    # Official Docker stable channel, 1.104.7
+    image: tailscale/tailscale@sha256:72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4
+    entrypoint: ["tailscaled"]
+    user: "1000:1000"
+    command: ["--tun=userspace-networking", "--statedir=/var/lib/tailscale", "--no-logs-no-support"]
+    network_mode: host
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /run:uid=1000,gid=1000,mode=0700
+    volumes:
+      - ../../data/tailscale:/var/lib/tailscale
+    mem_limit: 256m
+    cpus: 1.0
+    logging:
+      driver: local
+      options:
+        max-size: 5m
+        max-file: "2"

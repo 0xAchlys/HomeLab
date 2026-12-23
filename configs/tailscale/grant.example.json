@@ -1,0 +1,9 @@
+{
+  "grants": [
+    {
+      "src": ["owner@example.com"],
+      "dst": ["100.64.0.1"],
+      "ip": ["tcp:8443"]
+    }
+  ]
+}

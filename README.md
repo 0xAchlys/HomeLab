@@ -2,7 +2,7 @@
 
 Docker Compose configuration for a single Linux laptop. Git tracks the service definitions, image lock, environment template and maintenance scripts. Databases, credentials, music, recovery files and offline images stay local.
 
-[Operations guide](docs/operations.md) · [Root Compose file](compose.yaml)
+[Operations guide](docs/operations.md) · [Tailscale access](docs/tailscale.md) · [Root Compose file](compose.yaml)
 
 ## Fresh installation
 
@@ -36,7 +36,7 @@ Set up local admin accounts before allowing network access. Keep the directory p
 
 ## Backup and recovery
 
-Run `./lab backup` for a cold backup. It stops the stack, captures the live files, restarts previously running services, appends the offline images and recovery material, and writes a SHA-256 sidecar. Allow space for the entire folder excluding backups/, restores/ and .git/. Copy the resulting tar and checksum to private off-host storage. No automatic deletion or schedule is enabled.
+Run `./lab backup` for a cold backup. It stops the stack, captures the live files, restarts previously running services, appends the offline images and recovery material, and writes a SHA-256 sidecar. Allow space for the entire folder excluding backups/, restores/, data/tailscale/ and .git/. Copy the resulting tar and checksum to private off-host storage. No automatic deletion or schedule is enabled.
 
 To inspect a trusted backup locally, run `./lab restore FILE.tar` using the basename in backups/. The restored files appear under restores/ without replacing live data.
 
