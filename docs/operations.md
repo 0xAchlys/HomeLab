@@ -14,7 +14,7 @@ Run `./lab` from the repository or `~/cloudlab/lab` from anywhere. Nothing is in
 
 `./lab mode` displays the saved mode. `./lab mode media` starts and checks its services, stops other Cloudlab services and records the selection in the private .env file. A failed transition attempts to restore the previous running set. Brief overlap between modes is normal. Use `./lab mode daily` to bring back all four services.
 
-These are manual service selections. Battery mode leaves laptop power settings alone. Security mode provides no VM, firewall or network isolation. The [Tailscale gateway](tailscale.md) runs independently. Grafana and Prometheus are future additions.
+These are manual service selections. Battery mode leaves laptop power settings alone. Security mode provides no VM, firewall or network isolation. The [native Tailscale service](tailscale.md) runs independently. Grafana and Prometheus are future additions.
 
 | Service | Memory ceiling | CPU ceiling in cores |
 |---|---:|---:|
@@ -39,7 +39,7 @@ Limits apply per container. Docker allocates RAM on demand. Watch usage during s
 | `./lab health [service]` | Probe the saved mode and any extra running services, or one service |
 | `./lab update` | Repair missing or mismatched images from the lock and reconcile the selected mode |
 | `./lab network status` | List Cloudlab networks |
-| `./lab tailscale status` | Check the private gateway and media route |
+| `./lab tailscale status` | Check the native interface and both media routes |
 | `./lab backup` | Cold backup including images, media and recovery archives |
 | `./lab restore FILE.tar` | Verify a trusted local backup by basename and extract to a new private restores/ directory |
 | `./lab cleanup` | Preview incomplete backups older than a day. Add `--apply` to delete those only |

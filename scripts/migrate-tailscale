@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Run as the lab owner, never as root. Only the explicit sudo lines change host state.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+[[ $EUID != 0 ]] || { echo "Run as the lab owner, without sudo."; exit 1; }
+exec 9>.lab.lock
+flock -n 9
+for program in tailscale tailscaled sudo nft; do
+  command -v "$program" >/dev/null || { echo "Missing $program. Install the Arch tailscale and nftables packages first."; exit 1; }
+done
+unit=/etc/systemd/system/tailscaled.service.d/10-cloudlab.conf
+state=/var/lib/tailscale
+old="$PWD/data/tailscale/previous-native"
+dc=(docker compose -f configs/tailscale/compose.yaml)
+if systemctl is-active --quiet tailscaled || [[ -e $unit || -e $old || -L $old ]]; then
+  echo "Native service or migration files already present. Inspect before proceeding."
+  exit 1
+fi
+[[ -s data/tailscale/tailscaled.state && ! -L data/tailscale ]]
+./lab health navidrome
+ip=$("${dc[@]}" exec -T tailscale tailscale ip -4)
+[[ $ip == 100.* ]]
+echo "Migrating gateway $ip. Keep this terminal open."
+sudo -v
+# Parse and check the same nft transaction before stopping the old gateway.
+rules=$(sed -n "s/^ExecStartPre=\/usr\/bin\/nft '\(.*\)'$/\1/p" configs/tailscale/10-cloudlab.conf)
+[[ -n $rules ]]
+sudo nft --check "$rules"
+sudo install -Dm644 -o root -g root configs/tailscale/10-cloudlab.conf "$unit"
+sudo systemctl daemon-reload
+# Prevent simultaneous use of one machine identity.
+"${dc[@]}" stop
+if sudo test -d "$state"; then
+  sudo mv -T --no-clobber "$state" "$old"
+fi
+sudo mkdir -m700 "$state"
+# Read only as the lab owner. No secrets are passed in arguments or printed.
+sudo tee "$state/tailscaled.state" < data/tailscale/tailscaled.state >/dev/null
+sudo chmod 600 "$state/tailscaled.state"
+sudo install -d -m700 "$state/certs"
+for f in data/tailscale/certs/*.crt data/tailscale/certs/*.key; do
+  [[ -f $f ]] || continue
+  sudo tee "$state/certs/${f##*/}" < "$f" >/dev/null
+  sudo chmod 600 "$state/certs/${f##*/}"
+done
+sudo systemctl enable --now tailscaled.service
+for i in {1..30}; do
+  if [[ $(tailscale ip -4 2>/dev/null || true) == "$ip" ]] && ip link show tailscale0 >/dev/null 2>&1; then break; fi
+  sleep 1
+done
+[[ $(tailscale ip -4) == "$ip" ]] || { echo "Unexpected native device address. Check tailscale status."; exit 1; }
+ip link show tailscale0 >/dev/null
+# This laptop pins its resolvers. Do not replace system DNS.
+sudo tailscale set --accept-dns=false --accept-routes=false --ssh=false
+sudo tailscale serve --bg --tcp=4533 tcp://127.0.0.1:4533
+sudo tailscale serve --bg --https=8443 http://127.0.0.1:4533
+tailscale serve status
+echo "Native service enabled. Run ./lab tailscale status to verify."

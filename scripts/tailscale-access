@@ -1,17 +1,22 @@
 #!/usr/bin/env python3
-"""Private Navidrome gateway. Never print peer identities or login tokens in status."""
+"""Inspect the native gateway without requesting elevated privileges."""
 import json
 import os
 from pathlib import Path
-import sqlite3
 import subprocess as sp
 import sys
 
 os.chdir(Path(__file__).resolve().parents[1])
-os.umask(0o077)
-dc = ["docker", "compose", "-f", "configs/tailscale/compose.yaml"]
-ts = dc + ["exec", "-T", "tailscale", "tailscale"]
-target = "http://127.0.0.1:4533"
+legacy = ["docker", "compose", "-f", "configs/tailscale/compose.yaml"]
+target = "127.0.0.1:4533"
+commands = {
+    "start": ["sudo systemctl start tailscaled"],
+    "login": ["sudo tailscale up --hostname=cloudlab --accept-dns=false --accept-routes=false --ssh=false"],
+    "serve": ["sudo tailscale serve --bg --tcp=4533 tcp://" + target,
+              "sudo tailscale serve --bg --https=8443 http://" + target],
+    "disable": ["sudo tailscale serve --tcp=4533 off", "sudo tailscale serve --https=8443 off"],
+    "stop": ["sudo systemctl stop tailscaled"],
+}
 
 
 def read(*args):
@@ -19,52 +24,56 @@ def read(*args):
 
 
 def main(action):
-    if action == "stop":
-        return sp.check_call(dc + ["stop"])
-    if action in ("start", "login"):
-        Path("data/tailscale").mkdir(exist_ok=True, parents=True)
-        sp.check_call(dc + ["up", "-d"])
-        if action == "start":
-            return
-        return sp.check_call(ts + ["up", "--hostname=cloudlab", "--accept-dns=false",
-                                   "--accept-routes=false", "--ssh=false", "--timeout=5m"])
-    if action == "disable":
-        return sp.check_call(ts + ["serve", "--https=8443", "off"])
+    native = sp.run(["systemctl", "is-active", "--quiet", "tailscaled"]).returncode == 0
+    migrated = Path("/etc/systemd/system/tailscaled.service.d/10-cloudlab.conf").is_file()
+    if action != "status":
+        if not migrated:
+            raise SystemExit("Complete scripts/migrate-tailscale first. See docs/tailscale.md")
+        print("Run these commands in your terminal. No changes made.")
+        print(*commands[action], sep="\n")
+        return
+    if native:
+        ts = ["tailscale"]
+        read("ip", "link", "show", "tailscale0")
+        print("Native Tailscale on tailscale0")
+    else:
+        if migrated:
+            raise SystemExit("Native service stopped. Check systemctl status tailscaled")
+        ts = legacy + ["exec", "-T", "tailscale", "tailscale"]
+        print("Legacy Docker gateway. Native migration pending.")
     info = json.loads(read(*ts, "status", "--json"))
-    state = info["BackendState"]
-    print("Tailscale:", state, flush=True)
-    if state != "Running":
-        raise SystemExit("Check device authorization with ./lab tailscale login")
-    if not info["Self"].get("Online"):
-        raise SystemExit("Gateway is offline or reconnecting. Retry status shortly.")
+    if info["BackendState"] != "Running" or not info["Self"].get("Online"):
+        raise SystemExit("Device offline or awaiting authorization")
     name = info["Self"]["DNSName"].rstrip(".")
-    print("Device:", name, flush=True)
-    if action == "serve":
-        address = read("docker", "compose", "--profile", "*", "port", "navidrome", "4533")
-        if address != "127.0.0.1:4533":
-            raise SystemExit("Start Navidrome on loopback before publishing.")
-        with sqlite3.connect("file:data/navidrome/navidrome.db?mode=ro", uri=True) as db:
-            if not db.execute("SELECT 1 FROM user WHERE is_admin=1 LIMIT 1").fetchone():
-                raise SystemExit("Create a local Navidrome admin first.")
-        sp.check_call(["curl", "--noproxy", "*", "-fsS", "--max-time", "5",
-                       "-o", "/dev/null", target + "/ping"])
-        sp.check_call(ts + ["serve", "--bg", "--https=8443", target], timeout=90)
+    ip = next(a for a in info["Self"]["TailscaleIPs"] if ":" not in a)
+    print("Device:", name, ip)
     config = json.loads(read(*ts, "serve", "status", "--json")) or {}
     if any((config.get("AllowFunnel") or {}).values()):
-        raise SystemExit("Unexpected public Funnel configuration. Inspect the gateway.")
-    web = config.get("Web") or {}
+        raise SystemExit("Unexpected public Funnel configuration")
+    tcp = config.get("TCP") or {}
     endpoint = name + ":8443"
-    proxy = web.get(endpoint, {}).get("Handlers", {}).get("/", {}).get("Proxy")
-    if proxy != target or not (config.get("TCP") or {}).get("8443", {}).get("HTTPS"):
-        raise SystemExit("Private media route is not configured. Run ./lab tailscale serve")
-    print("Navidrome: https://" + endpoint + "/", flush=True)
-    sp.check_call(dc + ["exec", "-T", "tailscale", "wget", "-q", "-T", "5",
-                        "-O", "/dev/null", target + "/ping"])
-    print("Local media backend reachable")
+    web = (config.get("Web") or {}).get(endpoint, {})
+    proxy = web.get("Handlers", {}).get("/", {}).get("Proxy")
+    if proxy != "http://" + target or not tcp.get("8443", {}).get("HTTPS"):
+        raise SystemExit("Missing private HTTPS route. Run ./lab tailscale serve for instructions.")
+    print("HTTPS: https://" + endpoint + "/app/")
+    if native:
+        if tcp.get("4533", {}).get("TCPForward") != target:
+            raise SystemExit("Missing private TCP route. Check tailscale serve status.")
+        print(f"Tailnet IP: http://{ip}:4533/app/")
+        if read("curl", "--noproxy", "*", "-fsS", "--max-time", "5",
+                f"http://{ip}:4533/ping") != ".":
+            raise SystemExit("Unexpected response on the native IP")
+        read("curl", "--noproxy", "*", "-fsS", "--max-time", "10",
+             "--resolve", f"{endpoint}:{ip}", "-o", "/dev/null", f"https://{endpoint}/app/")
+        print("Direct IP and TLS checks passed (DNS bypassed for TLS check).")
+    if read("curl", "--noproxy", "*", "-fsS", "--max-time", "5", "http://" + target + "/ping") != ".":
+        raise SystemExit("Unexpected local response")
+    print("Local Navidrome backend reachable. Test mobile access separately.")
 
 
 if __name__ == "__main__":
     try:
         main(sys.argv[1])
-    except (OSError, sp.SubprocessError, sqlite3.Error) as err:
+    except (OSError, sp.SubprocessError, KeyError, ValueError) as err:
         raise SystemExit(str(err))

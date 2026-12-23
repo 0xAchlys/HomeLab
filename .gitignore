@@ -26,3 +26,5 @@
 !/scripts/tailscale-access
 !/docs/tailscale.md
 !/tests/test_access.py
+!/configs/tailscale/10-cloudlab.conf
+!/scripts/migrate-tailscale
