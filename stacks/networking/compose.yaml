@@ -1,0 +1,12 @@
+services:
+  proxy:
+    image: jc21/nginx-proxy-manager:2.17.1
+    container_name: nginx-proxy-manager
+    ports:
+      - "${PROXY_IP:-127.0.0.1}:80:80"
+      - "${PROXY_IP:-127.0.0.1}:4443:443"
+      - "127.0.0.1:81:81"
+    volumes:
+      - ../../data/proxy/data:/data
+      - ../../data/proxy/letsencrypt:/etc/letsencrypt
+    networks: [media]

@@ -8,65 +8,37 @@ x-defaults: &defaults
       max-size: 10m
       max-file: "3"
 services:
-  proxy:
-    <<: *defaults
-    image: jc21/nginx-proxy-manager:2.17.1
-    container_name: nginx-proxy-manager
-    ports:
-      - "${PROXY_IP:-127.0.0.1}:80:80"
-      - "${PROXY_IP:-127.0.0.1}:4443:443"
-      - "127.0.0.1:81:81"
-    volumes:
-      - ./data/proxy/data:/data
-      - ./data/proxy/letsencrypt:/etc/letsencrypt
-    networks: [media]
-  navidrome:
-    <<: *defaults
-    image: deluan/navidrome:0.66.0
-    container_name: navidrome-feishin
-    user: "1000:1000"
-    ports:
-      - "${MUSIC_IP:-127.0.0.1}:4533:4533"
-    environment:
-      ND_MUSICFOLDER: /music
-      ND_DATAFOLDER: /data
-      ND_LOGLEVEL: info
-      ND_SCANSCHEDULE: "@every 1m"
-    volumes:
-      - ./data/navidrome:/data
-      - ./data/music:/music:ro
-    networks: [media]
   portainer:
     <<: *defaults
-    image: portainer/portainer-ce:2.45.6
-    container_name: portainer
-    ports:
-      - "127.0.0.1:9443:9443"
-      - "127.0.0.1:9000:9000"
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-      - ./data/portainer:/data
+    extends:
+      file: stacks/core/compose.yaml
+      service: portainer
+    profiles: [daily, monitoring]
+    mem_limit: 256m
+    cpus: 0.5
+  proxy:
+    <<: *defaults
+    extends:
+      file: stacks/networking/compose.yaml
+      service: proxy
+    profiles: [daily, media]
+    mem_limit: 384m
+    cpus: 1
+  navidrome:
+    <<: *defaults
+    extends:
+      file: stacks/media/compose.yaml
+      service: navidrome
+    profiles: [daily, media, battery]
+    mem_limit: 384m
+    cpus: 1.5
   netdata:
     <<: *defaults
-    image: netdata/netdata:v2.13.1
-    container_name: netdata
-    pid: host
-    network_mode: host
-    cap_add: [SYS_PTRACE, SYS_ADMIN]
-    security_opt: [apparmor:unconfined]
-    volumes:
-      - ./data/netdata/config:/etc/netdata
-      - ./data/netdata/lib:/var/lib/netdata
-      - ./data/netdata/cache:/var/cache/netdata
-      - /:/host/root:ro,rslave
-      - /etc/passwd:/host/etc/passwd:ro
-      - /etc/group:/host/etc/group:ro
-      - /etc/localtime:/host/etc/localtime:ro
-      - /proc:/host/proc:ro
-      - /sys:/host/sys:ro
-      - /etc/os-release:/host/etc/os-release:ro
-      - /var/log:/host/var/log:ro
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-      - /run/dbus:/run/dbus:ro
+    extends:
+      file: stacks/monitoring/compose.yaml
+      service: netdata
+    profiles: [daily, monitoring, security]
+    mem_limit: 768m
+    cpus: 1.5
 networks:
   media: {}

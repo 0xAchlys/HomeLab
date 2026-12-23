@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+"""Manage only the Cloudlab Compose project."""
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess as sp
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parent
+os.chdir(ROOT)
+os.umask(0o077)
+ENV = ROOT / ".env"
+DC = ["docker", "compose", "--profile", "*"]
+
+
+def run(*args, capture=False):
+    return sp.run(args, check=True, text=True, stdout=sp.PIPE if capture else None).stdout
+
+
+def read(*args):
+    return run(*args, capture=True).strip()
+
+
+def fail(message):
+    raise SystemExit(message)
+
+
+def running():
+    return set(read(*DC, "ps", "--status", "running", "--services").split())
+
+
+def selected():
+    match = re.search(r"^COMPOSE_PROFILES=([a-z]+)$", ENV.read_text(), re.M)
+    if not match:
+        fail("Set COMPOSE_PROFILES in .env using .env.example")
+    return match[1]
+
+
+def save_mode(mode):
+    text = re.sub(r"^COMPOSE_PROFILES=.*$", "COMPOSE_PROFILES=" + mode, ENV.read_text(), flags=re.M)
+    tmp = ROOT / ".env.new"
+    with tmp.open("x") as stream:
+        stream.write(text)
+    tmp.replace(ENV)
+
+
+def verify_images(services, repair=False):
+    pins = dict(line.split() for line in Path("images/lock").read_text().splitlines())
+    for ref in sorted({s["image"] for s in services.values()}):
+        digest = pins[ref]
+        try:
+            actual = read("docker", "image", "inspect", "-f", "{{.Id}}", ref)
+        except sp.CalledProcessError:
+            actual = None
+        if actual != digest and repair:
+            source = ref.rsplit(":", 1)[0] + "@" + digest
+            run("docker", "pull", source)
+            run("docker", "tag", source, ref)
+            actual = read("docker", "image", "inspect", "-f", "{{.Id}}", ref)
+        if actual != digest:
+            fail(f"{ref} differs from images/lock. Run ./lab update.")
+
+
+def check(targets, services):
+    missing = targets - running()
+    if missing:
+        fail("Expected but stopped: " + ", ".join(sorted(missing)))
+    for name in sorted(targets):
+        cid = read(*DC, "ps", "-q", name)
+        info = json.loads(read("docker", "inspect", cid))[0]
+        spec = services[name]
+        if info["Image"] != read("docker", "image", "inspect", "-f", "{{.Id}}", spec["image"]):
+            fail(f"{name} is running an unexpected image")
+        if any(m["Type"] == "volume" for m in info["Mounts"]):
+            fail(f"{name} has an unmanaged Docker volume")
+        limits = info["HostConfig"]
+        if (limits["Memory"] != int(spec["mem_limit"])
+                or limits["NanoCpus"] != int(float(spec["cpus"]) * 1e9)):
+            fail(f"{name} resource limits differ from Compose")
+        if info["State"].get("Health", {}).get("Status") == "unhealthy":
+            fail(f"{name} is unhealthy")
+        if name == "proxy":
+            urls = ["http://127.0.0.1:81/api/", "http://" + read(*DC, "port", name, "80")]
+        elif name == "navidrome":
+            urls = ["http://" + read(*DC, "port", name, "4533") + "/ping"]
+        elif name == "portainer":
+            urls = ["https://127.0.0.1:9443/api/status"]
+        elif name == "netdata":
+            urls = ["http://127.0.0.1:19999/api/v1/info"]
+        else:
+            urls = []
+        for url in urls:
+            run("curl", "--noproxy", "*", "-kfSs", "--max-time", "5", "--retry", "15",
+                "--retry-delay", "1", "--retry-all-errors", "-o", "/dev/null", url)
+        print("OK", name, flush=True)
+    if "proxy" in targets:
+        run(*DC, "exec", "-T", "proxy", "nginx", "-t")
+        if "navidrome" in targets:
+            run(*DC, "exec", "-T", "proxy", "curl", "-fsS", "-o", "/dev/null",
+                "http://navidrome:4533/ping")
+
+
+def reconcile(targets, services):
+    # Start first so a failed launch never shuts down the prior profile.
+    if targets:
+        run(*DC, "up", "-d", "--wait", "--wait-timeout", "100", *sorted(targets))
+        check(targets, services)
+    extra = running() - targets
+    if extra:
+        run(*DC, "stop", "-t", "60", *sorted(extra))
+
+
+def restore(filename, image):
+    if not re.fullmatch(r"cloudlab-\d{8}T\d{6}Z\.tar", filename):
+        fail("Supply a backup basename from backups/")
+    source = Path("backups") / filename
+    if source.is_symlink() or not source.is_file():
+        fail("Missing local archive")
+    expected = source.with_suffix(".tar.sha256").read_text().split()[0]
+    with source.open("rb") as stream:
+        if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
+            fail("Archive checksum mismatch")
+    dest = ROOT / "restores" / source.stem
+    dest.mkdir(parents=True, exist_ok=False)
+    run("docker", "run", "--rm", "--network", "none", "--entrypoint", "/usr/bin/tar",
+        "-v", f"{source.absolute()}:/archive:ro", "-v", f"{dest}:/out", image,
+        "--numeric-owner", "-xpf", "/archive", "-C", "/out")
+    print("Restored for inspection in", dest)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    for command in ("start", "stop", "restart", "health", "logs"):
+        sub.add_parser(command).add_argument("service", nargs="?")
+    sub.add_parser("mode").add_argument("profile", nargs="?")
+    sub.add_parser("restore").add_argument("filename")
+    sub.add_parser("cleanup").add_argument("--apply", action="store_true")
+    sub.add_parser("network").add_argument("action", choices=["status"])
+    sub.add_parser("tailscale").add_argument("action", choices=["status"])
+    for command in ("status", "resources", "backup", "update", "validate"):
+        sub.add_parser(command)
+    args = parser.parse_args()
+    cmd = args.cmd
+    services = json.loads(read(*DC, "config", "--format", "json"))["services"]
+    modes = {p for spec in services.values() for p in spec["profiles"]}
+    mode = selected()
+    if mode not in modes:
+        fail("Invalid .env profile")
+    service = getattr(args, "service", None)
+    if service and service not in services:
+        fail("Choose a service: " + ", ".join(sorted(services)))
+    if cmd == "mode":
+        if not args.profile:
+            print(mode, " | available:", ", ".join(sorted(modes)))
+            return
+        mode = args.profile
+        if mode not in modes:
+            fail("Unknown profile. Run ./lab mode")
+    targets = {name for name, spec in services.items() if mode in spec["profiles"]}
+    if service:
+        targets = {service}
+    names = [service] if service else []
+    if cmd in {"mode", "update", "start", "stop", "restart", "backup", "cleanup", "restore"}:
+        lock = open(".lab.lock", "a")
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            fail("Another lab operation is running. Try again after it finishes.")
+    if cmd == "status":
+        print("Profile:", mode, flush=True)
+        run(*DC, "ps", "-a")
+    elif cmd == "logs":
+        run(*DC, "logs", "--tail", "80", *names)
+    elif cmd == "resources":
+        ids = read(*DC, "ps", "-q").split()
+        if ids:
+            run("docker", "stats", "--no-stream", *ids)
+        run("free", "-h")
+        run("df", "-h", ".")
+    elif cmd == "network":
+        run("docker", "network", "ls", "--filter", "label=com.docker.compose.project=cloudlab")
+    elif cmd == "tailscale":
+        run("tailscale", "status")
+    elif cmd == "backup":
+        run("scripts/backup")
+    elif cmd == "restore":
+        restore(args.filename, services["netdata"]["image"])
+    elif cmd == "cleanup":
+        for item in Path("backups").glob("cloudlab-*.tar.partial"):
+            if item.is_file() and time.time() - item.stat().st_mtime > 86400:
+                print(item)
+                if args.apply:
+                    item.unlink()
+    elif cmd == "stop":
+        run(*DC, "stop", "-t", "60", *names)
+    else:
+        if "netdata" in targets and cmd in {"start", "restart", "mode", "update"}:
+            config = Path("data/netdata/config/netdata.conf")
+            if not config.is_file() or not re.search(
+                    r"(?m)^\s*bind to\s*=\s*127\.0\.0\.1:19999\s*$", config.read_text()):
+                fail("Check the Netdata loopback setting against configs/netdata/netdata.conf")
+        verify_images(services, repair=cmd == "update")
+        if cmd == "validate":
+            print("Compose and locked images OK")
+        elif cmd == "health":
+            check(targets if service else targets | running(), services)
+        elif cmd == "mode":
+            previous = running()
+            try:
+                reconcile(targets, services)
+                save_mode(mode)
+            except (sp.CalledProcessError, OSError, SystemExit, KeyboardInterrupt):
+                reconcile(previous, services)
+                raise
+        else:
+            if cmd == "restart":
+                run(*DC, "stop", "-t", "60", *sorted(targets))
+            run(*DC, "up", "-d", "--wait", "--wait-timeout", "100", *sorted(targets))
+            check(targets, services)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, sp.CalledProcessError, KeyError) as error:
+        fail(str(error))

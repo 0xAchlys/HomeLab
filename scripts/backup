@@ -7,17 +7,19 @@ mkdir -p backups
 exec 9>backups/.lock
 flock -n 9
 file="cloudlab-$(date -u +%Y%m%dT%H%M%SZ).tar"
-mapfile -t running < <(docker compose ps --status running --services)
+active=$(docker compose --profile "*" ps --status running --services)
+running=()
+if [[ -n "$active" ]]; then mapfile -t running <<< "$active"; fi
 restart() {
-  if (( ${#running[@]} )); then docker compose start "${running[@]}"; fi
+  if (( ${#running[@]} )); then docker compose --profile "*" start "${running[@]}"; fi
 }
 trap restart EXIT
-docker compose stop -t 60
+docker compose --profile "*" stop -t 60
 archive() {
   docker run --rm --network none --entrypoint /bin/bash -v "$PWD:/lab:ro" -v "$PWD/backups:/out" netdata/netdata:v2.13.1 \
     -ec 'cd /lab; umask 077; f="/out/$1"; shift; tar --numeric-owner -f "$f" "$@"; chown 1000:1000 "$f"' bash "$file.partial" "$@"
 }
-archive -c --exclude=./.git --exclude=./backups --exclude=./images --exclude=./recovery .
+archive -c --exclude=./.git --exclude=./backups --exclude=./restores --exclude=./images --exclude=./recovery .
 restart
 trap - EXIT
 archive -r ./images ./recovery

@@ -9,3 +9,14 @@
 !/scripts/backup
 !/images/
 !/images/lock
+!/lab
+!/stacks/
+!/stacks/*/
+!/stacks/*/compose.yaml
+!/configs/
+!/configs/netdata/
+!/configs/netdata/netdata.conf
+!/docs/
+!/docs/operations.md
+!/tests/
+!/tests/test_lab.py
