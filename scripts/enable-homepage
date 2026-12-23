@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Run as the lab owner. Apply only the Cloudlab table without restarting Tailscale.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[[ $EUID != 0 ]] || { echo "Run without sudo. The host steps prompt individually."; exit 1; }
+unit=/etc/systemd/system/tailscaled.service.d/10-cloudlab.conf
+source_file=configs/tailscale/10-cloudlab.conf
+systemctl is-active --quiet tailscaled
+if ! cmp -s "$unit" "$source_file" && ! sed 's/3000, 4533/4533/' "$source_file" | cmp -s - "$unit"; then
+  echo "Unexpected host rules. Review the installed drop-in before changing it."
+  exit 1
+fi
+ip=$(tailscale ip -4)
+[[ "$ip" == 100.* ]]
+grep -Fxq "TAILSCALE_IP=$ip" .env
+curl --noproxy '*' -fsS --max-time 5 -H "Host: $ip:3000" http://127.0.0.1:3000/api/healthcheck | grep -q '^up'
+rules=$(sed -n "s/^ExecStartPre=\/usr\/bin\/nft '\(.*\)'$/\1/p" "$source_file")
+[[ -n $rules ]]
+sudo nft --check "$rules"
+sudo tailscale serve --bg --tcp=3000 tcp://127.0.0.1:3000
+sudo install -Dm644 -o root -g root "$source_file" "$unit"
+sudo systemctl daemon-reload
+sudo nft "$rules"
+curl --noproxy '*' -fsS --max-time 5 "http://$ip:3000/api/healthcheck" | grep -q '^up'
+echo "Homepage is available on the tailnet at http://$ip:3000/"

@@ -84,7 +84,9 @@ def check(targets, services):
             fail(f"{name} resource limits differ from Compose")
         if info["State"].get("Health", {}).get("Status") == "unhealthy":
             fail(f"{name} is unhealthy")
-        if name == "proxy":
+        if name == "homepage":
+            urls = ["http://127.0.0.1:3000/api/healthcheck", "http://127.0.0.1:3000/"]
+        elif name == "proxy":
             urls = ["http://127.0.0.1:81/api/", "http://" + read(*DC, "port", name, "80")]
         elif name == "navidrome":
             urls = ["http://" + read(*DC, "port", name, "4533") + "/ping"]

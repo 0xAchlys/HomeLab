@@ -12,7 +12,7 @@ Use a new clone on an x86-64 Linux host with Docker Engine, Compose, Python 3.11
 set -e
 chmod 700 .
 cp .env.example .env
-mkdir -p data/{navidrome,netdata/config} media/{music,movies,shows} recovery backups
+mkdir -p data/{homepage/logs,navidrome,netdata/config} media/{music,movies,shows} recovery backups
 cp configs/netdata/netdata.conf data/netdata/config/
 ./lab update
 docker save -o images/core.tar $(cut -d' ' -f1 images/lock)
@@ -22,6 +22,10 @@ docker save -o images/core.tar $(cut -d' ' -f1 images/lock)
 ```
 
 Set up local admin accounts before allowing network access. Keep the directory private. Netdata uses host networking and needs the loopback setting above.
+
+## Homepage
+
+Open http://127.0.0.1:3000/ on the laptop. For phone access, follow the [Tailscale setup](docs/tailscale.md#homepage). The dashboard runs in daily, media and monitoring profiles. The Navidrome indicator reflects the music service availability. The laptop-only group contains local shortcuts. Dashboard settings live in configs/homepage/ and the container has no Docker socket or application credentials.
 
 ## Daily use
 

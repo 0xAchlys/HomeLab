@@ -1,0 +1,19 @@
+- Media:
+    - Navidrome:
+        icon: mdi-music-circle-#5eead4
+        href: "http://{{HOMEPAGE_VAR_LAB_IP}}:4533/app/"
+        description: Browse your library and play music
+        siteMonitor: http://navidrome:4533/ping
+- Laptop only:
+    - Portainer:
+        icon: mdi-docker-#7dd3fc
+        href: https://127.0.0.1:9443/
+        description: Containers and stacks
+    - Netdata:
+        icon: mdi-chart-line-#86efac
+        href: http://127.0.0.1:19999/
+        description: System performance
+    - Nginx Proxy Manager:
+        icon: mdi-lan-connect-#fda4af
+        href: http://127.0.0.1:81/
+        description: Proxy hosts and certificates

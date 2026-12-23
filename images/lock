@@ -2,3 +2,4 @@ jc21/nginx-proxy-manager:2.17.1 sha256:d2af7b6fd844a03d20a4db93d0ec78391d66a87d7
 deluan/navidrome:0.66.0 sha256:3df0fca81d2b81d3ccff31ab654dff091f87925aaf88ff1724fc4a6baed2e04f
 portainer/portainer-ce:2.45.6 sha256:5f54937b7cd8db38d917f529153ad77bdd79752fc6beef9b34b45c6ef305ab9f
 netdata/netdata:v2.13.1 sha256:96e3d6db1ccef717ce4e9e3c1a48b842e548c00ec2d108c05237a429e3eafa64
+ghcr.io/gethomepage/homepage:v2.11.0 sha256:4a82cc6e2cd63d709039a9ea8827274751a1bb04575ef354b8f7295c1d5403b3

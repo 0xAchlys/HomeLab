@@ -12,10 +12,10 @@ if LIVE:
     sys.argv.remove("--live")
 
 MODES = {
-    "daily": {"proxy", "navidrome", "netdata", "portainer"},
+    "daily": {"homepage", "proxy", "navidrome", "netdata", "portainer"},
     "battery": {"navidrome"},
-    "media": {"proxy", "navidrome"},
-    "monitoring": {"netdata", "portainer"},
+    "media": {"homepage", "proxy", "navidrome"},
+    "monitoring": {"homepage", "netdata", "portainer"},
     "security": {"netdata"},
 }
 
@@ -47,6 +47,19 @@ class Cloudlab(unittest.TestCase):
         music = next(m for m in services["navidrome"]["volumes"] if m["target"] == "/music")
         self.assertEqual(music["source"], str(ROOT / "media/music"))
         self.assertTrue(music["read_only"])
+
+    def test_homepage(self):
+        spec = json.loads(output("docker", "compose", "--profile", "*", "config",
+                                 "--format", "json", TAILSCALE_IP="100.64.0.7"))["services"]["homepage"]
+        self.assertEqual(spec["user"], "1000:1000")
+        self.assertEqual([p["host_ip"] for p in spec["ports"]], ["127.0.0.1"])
+        self.assertEqual(spec["ports"][0]["published"], "3000")
+        self.assertFalse(any("docker.sock" in m["source"] for m in spec["volumes"]))
+        hosts = spec["environment"]["HOMEPAGE_ALLOWED_HOSTS"].split(",")
+        self.assertNotIn("*", hosts)
+        self.assertIn("100.64.0.7:3000", hosts)
+        self.assertEqual(spec["environment"]["HOMEPAGE_VAR_LAB_IP"], "100.64.0.7")
+        subprocess.check_call(["bash", "-n", ROOT / "scripts/enable-homepage"])
 
     def test_invalid_arguments(self):
         for args in (("mode", "unknown"), ("stop", "--all"), ("start", "artex-pg"),

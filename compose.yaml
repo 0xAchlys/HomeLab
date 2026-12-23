@@ -8,6 +8,14 @@ x-defaults: &defaults
       max-size: 10m
       max-file: "3"
 services:
+  homepage:
+    <<: *defaults
+    extends:
+      file: stacks/core/compose.yaml
+      service: homepage
+    profiles: [daily, media, monitoring]
+    mem_limit: 384m
+    cpus: 1
   portainer:
     <<: *defaults
     extends:

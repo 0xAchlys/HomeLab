@@ -28,3 +28,10 @@
 !/tests/test_access.py
 !/configs/tailscale/10-cloudlab.conf
 !/scripts/migrate-tailscale
+!/configs/homepage/
+!/configs/homepage/settings.yaml
+!/configs/homepage/services.yaml
+!/configs/homepage/bookmarks.yaml
+!/configs/homepage/widgets.yaml
+!/configs/homepage/custom.css
+!/scripts/enable-homepage

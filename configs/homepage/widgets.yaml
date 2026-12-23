@@ -1,0 +1,8 @@
+- greeting:
+    text_size: 3xl
+    text: Cloudlab
+- datetime:
+    text_size: lg
+    format:
+      dateStyle: medium
+      timeStyle: short

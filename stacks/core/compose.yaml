@@ -8,3 +8,24 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ../../data/portainer:/data
+  homepage:
+    image: ghcr.io/gethomepage/homepage:v2.11.0
+    container_name: cloudlab-homepage
+    user: "1000:1000"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      HOSTNAME: "0.0.0.0"
+      HOMEPAGE_ALLOWED_HOSTS: "127.0.0.1:3000,localhost:3000,${TAILSCALE_IP:-127.0.0.1}:3000"
+      HOMEPAGE_VAR_LAB_IP: "${TAILSCALE_IP:-127.0.0.1}"
+      LOG_TARGETS: stdout
+    volumes:
+      - ../../data/homepage:/app/config
+      - ../../configs/homepage/settings.yaml:/app/config/settings.yaml:ro
+      - ../../configs/homepage/services.yaml:/app/config/services.yaml:ro
+      - ../../configs/homepage/widgets.yaml:/app/config/widgets.yaml:ro
+      - ../../configs/homepage/bookmarks.yaml:/app/config/bookmarks.yaml:ro
+      - ../../configs/homepage/custom.css:/app/config/custom.css:ro
+    networks: [media]

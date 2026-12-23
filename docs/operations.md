@@ -6,18 +6,19 @@ Run `./lab` from the repository or `~/cloudlab/lab` from anywhere. Nothing is in
 
 | Mode | Running services | Intended use |
 |---|---|---|
-| daily | Portainer, proxy, Navidrome, Netdata | Normal desktop use |
+| daily | Homepage, Portainer, proxy, Navidrome, Netdata | Normal desktop use |
 | battery | Navidrome | Music only |
-| media | Navidrome, proxy | Playback and proxy configuration |
-| monitoring | Netdata, Portainer | Diagnostics |
+| media | Homepage, Navidrome, proxy | Playback and proxy configuration |
+| monitoring | Homepage, Netdata, Portainer | Diagnostics |
 | security | Netdata | Leave memory free for future practice VMs |
 
-`./lab mode` displays the saved mode. `./lab mode media` starts and checks its services, stops other Cloudlab services and records the selection in the private .env file. A failed transition attempts to restore the previous running set. Brief overlap between modes is normal. Use `./lab mode daily` to bring back all four services.
+`./lab mode` displays the saved mode. `./lab mode media` starts and checks its services, stops other Cloudlab services and records the selection in the private .env file. A failed transition attempts to restore the previous running set. Brief overlap between modes is normal. Use `./lab mode daily` to bring back all five services.
 
 These are manual service selections. Battery mode leaves laptop power settings alone. Security mode provides no VM, firewall or network isolation. The [native Tailscale service](tailscale.md) runs independently. Grafana and Prometheus are future additions.
 
 | Service | Memory ceiling | CPU ceiling in cores |
 |---|---:|---:|
+| Homepage | 384 MiB | 1 |
 | Portainer | 256 MiB | 0.5 |
 | Proxy | 384 MiB | 1 |
 | Navidrome | 384 MiB | 1.5 |
@@ -39,12 +40,12 @@ Limits apply per container. Docker allocates RAM on demand. Watch usage during s
 | `./lab health [service]` | Probe the saved mode and any extra running services, or one service |
 | `./lab update` | Repair missing or mismatched images from the lock and reconcile the selected mode |
 | `./lab network status` | List Cloudlab networks |
-| `./lab tailscale status` | Check the native interface and both media routes |
+| `./lab tailscale status` | Check native Homepage and music routes |
 | `./lab backup` | Cold backup including images, media and recovery archives |
 | `./lab restore FILE.tar` | Verify a trusted local backup by basename and extract to a new private restores/ directory |
 | `./lab cleanup` | Preview incomplete backups older than a day. Add `--apply` to delete those only |
 
-Use service names `portainer`, `proxy`, `navidrome` and `netdata`. An intentionally stopped service still expected by the selected profile will fail its health check. Use a smaller mode for persistent changes. Update follows reviewed pins and never selects a newer release automatically. Refresh the offline image archive separately when changing pins. Restore leaves the live stack untouched. Never launch another copy with the same project or container names.
+Use service names `homepage`, `portainer`, `proxy`, `navidrome` and `netdata`. An intentionally stopped service still expected by the selected profile will fail its health check. Use a smaller mode for persistent changes. Update follows reviewed pins and never selects a newer release automatically. Refresh the offline image archive separately when changing pins. Restore leaves the live stack untouched. Never launch another copy with the same project or container names.
 
 ## Layout and tests
 

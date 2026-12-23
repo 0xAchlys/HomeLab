@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class Gateway(unittest.TestCase):
     def test_native_guard(self):
         guard = (ROOT / "configs/tailscale/10-cloudlab.conf").read_text()
-        self.assertIn('iifname "tailscale0" tcp dport { 4533, 8443 } accept', guard)
+        self.assertIn('iifname "tailscale0" tcp dport { 3000, 4533, 8443 } accept', guard)
         self.assertIn('iifname "tailscale0" drop', guard)
         self.assertNotIn("flush ruleset", guard)
         self.assertNotIn("/home/", guard)
@@ -40,7 +40,7 @@ class Gateway(unittest.TestCase):
 
     def test_grant_template(self):
         rule = json.loads((ROOT / "configs/tailscale/grant.example.json").read_text())
-        self.assertEqual(rule["grants"][0]["ip"], ["tcp:4533", "tcp:8443"])
+        self.assertEqual(rule["grants"][0]["ip"], ["tcp:3000", "tcp:4533", "tcp:8443"])
 
 
 if __name__ == "__main__":

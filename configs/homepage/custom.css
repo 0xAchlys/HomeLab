@@ -1,0 +1,12 @@
+#page_wrapper {
+  background: radial-gradient(ellipse at 15% 0%, #12364a, transparent 58%), #091321;
+}
+#myTab, #information-widgets, #services, #bookmarks {
+  max-width: 1080px;
+  margin-inline: auto;
+}
+.service-card {
+  border: 1px solid rgba(148, 196, 220, 0.16);
+  border-radius: 14px;
+}
+.service-card:hover { border-color: #5eead4; }

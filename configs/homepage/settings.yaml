@@ -1,0 +1,16 @@
+title: Cloudlab
+description: Music and laptop administration
+theme: dark
+color: slate
+headerStyle: clean
+target: _blank
+hideVersion: true
+disableUpdateCheck: true
+statusStyle: dot
+layout:
+  Media:
+    style: row
+    columns: 1
+  Laptop only:
+    style: row
+    columns: 3

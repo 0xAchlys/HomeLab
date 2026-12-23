@@ -12,9 +12,11 @@ target = "127.0.0.1:4533"
 commands = {
     "start": ["sudo systemctl start tailscaled"],
     "login": ["sudo tailscale up --hostname=cloudlab --accept-dns=false --accept-routes=false --ssh=false"],
-    "serve": ["sudo tailscale serve --bg --tcp=4533 tcp://" + target,
+    "serve": ["sudo tailscale serve --bg --tcp=3000 tcp://127.0.0.1:3000",
+              "sudo tailscale serve --bg --tcp=4533 tcp://" + target,
               "sudo tailscale serve --bg --https=8443 http://" + target],
-    "disable": ["sudo tailscale serve --tcp=4533 off", "sudo tailscale serve --https=8443 off"],
+    "disable": ["sudo tailscale serve --tcp=3000 off",
+                "sudo tailscale serve --tcp=4533 off", "sudo tailscale serve --https=8443 off"],
     "stop": ["sudo systemctl stop tailscaled"],
 }
 
@@ -61,6 +63,25 @@ def main(action):
         if tcp.get("4533", {}).get("TCPForward") != target:
             raise SystemExit("Missing private TCP route. Check tailscale serve status.")
         print(f"Tailnet IP: http://{ip}:4533/app/")
+        if tcp.get("3000", {}).get("TCPForward") != "127.0.0.1:3000":
+            raise SystemExit("Missing Homepage route. Run ./scripts/enable-homepage.")
+        active = read("docker", "compose", "--profile", "*", "ps", "--status",
+                      "running", "--services").split()
+        if "homepage" in active:
+            url = f"http://{ip}:3000"
+            if read("curl", "--noproxy", "*", "-fsS", "--max-time", "5",
+                    url + "/api/healthcheck") != "up":
+                raise SystemExit("Homepage health check failed")
+            services = read("curl", "--noproxy", "*", "-fsS", "--max-time", "5",
+                            url + "/api/services")
+            if f"http://{ip}:4533/app/" not in services:
+                raise SystemExit("Check TAILSCALE_IP in .env and recreate Homepage")
+            print("Homepage:", url + "/")
+        else:
+            print("Homepage stopped")
+        if "navidrome" not in active:
+            print("Navidrome stopped")
+            return
         if read("curl", "--noproxy", "*", "-fsS", "--max-time", "5",
                 f"http://{ip}:4533/ping") != ".":
             raise SystemExit("Unexpected response on the native IP")
