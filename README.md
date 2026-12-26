@@ -1,4 +1,4 @@
-# Cloudlab
+# HomeLab
 
 Docker Compose configuration for a single Linux laptop. Git tracks the service definitions, image lock, environment template and maintenance scripts. Databases, credentials, music, recovery files and offline images stay local.
 
