@@ -54,9 +54,3 @@ docker load -i images/core.tar
 ```
 
 Only run one copy of this stack per host. Docker maintains its own runtime, logs, networks and image cache outside this folder. App state lives under data/ and the music library lives under media/music. Host services, system files and Docker itself are prerequisites.
-
-## Upgrade on 2026-12-23
-
-The running versions are Portainer CE 2.45.6, Netdata 2.13.1, Nginx Proxy Manager 2.17.1 and Navidrome 0.66.0. The image bundle in images/ matches these versions.
-
-On the original laptop only, the pre-upgrade files are stored outside Git. For rollback, stop the stack, preserve the current directory, and use a new private directory. Extract recovery/upgrade-20261223/pre-upgrade.tar there with numeric ownership preserved. Copy recovery/upgrade-20261223/images into that directory as images/, verify its checksums, load its core.tar and start Compose there. The snapshot contains the previous databases and configuration. Never use the older Navidrome image with the migrated database.
